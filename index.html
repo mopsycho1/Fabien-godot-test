@@ -1,220 +1,152 @@
 <!DOCTYPE html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Fabien Godot Test</title>
-		<style>
-html, body, #canvas {
-	margin: 0;
-	padding: 0;
-	border: 0;
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+<title>Fabien Godot Test</title>
+<!--
+  The page round the Godot game (roadmap 22.3.2). Godot uses this file in place of its own page when it
+  exports (export_presets.cfg: html/custom_html_shell); the $GODOT_... words are filled in then.
+  1. The title shows at once, drawn by the page itself (the same look as the Phaser title: dark ground,
+     two woven bands, "Fabien" in gold), so the player sees the game in a second, not after 30 s.
+  2. Under it the page downloads the engine (index.wasm, 10 MB) and the battle pack (battle.pck: board,
+     paintings, fighters) side by side, and the bar shows how far along they are.
+  3. When the engine and the pack are in, Godot (scripts/boot.gd) opens the pack and builds the battle
+     behind the title, moving this bar (window.__setBar). A tap (or Enter or Space) asks for the
+     battle: Godot takes the title away (window.__coverOff) once the board is drawn and every shader
+     is made. A player who reads the title for a while gets the board the moment he taps.
+-->
+<style>
+html, body { margin: 0; padding: 0; border: 0; height: 100%; }
+body { background: #0d0907; color: #e8d5a8; overflow: hidden; touch-action: none; }
+#canvas { display: block; }
+#canvas:focus { outline: none; }
+#title {
+  position: fixed; inset: 0; z-index: 5; background: #0d0907;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-family: Georgia, 'Times New Roman', serif; cursor: pointer; user-select: none; -webkit-user-select: none;
+  transition: opacity 0.45s ease;
+  animation: fadeup 0.9s ease both;
 }
-
-body {
-	color: white;
-	background-color: black;
-	overflow: hidden;
-	touch-action: none;
+@keyframes fadeup { from { opacity: 0; } to { opacity: 1; } }
+#title.gone { opacity: 0; pointer-events: none; }
+/* the woven band of the Phaser title (src/hud.js ui-woven), as a repeating picture */
+.band {
+  width: min(560px, 78vw); height: 18px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='18'%3E%3Crect width='96' height='18' fill='%23120c08'/%3E%3Crect y='3' width='96' height='12' fill='%239e2b25'/%3E%3Cg id='d'%3E%3Cpath d='M12 3L21 9L12 15L3 9Z' fill='%23d99a2b'/%3E%3Cpath d='M12 6L16 9L12 12L8 9Z' fill='%23120c08'/%3E%3Cpath d='M21 3H24L22.5 6Z M21 15H24L22.5 12Z' fill='%23f1e6c8'/%3E%3C/g%3E%3Cuse href='%23d' x='24'/%3E%3Cuse href='%23d' x='48'/%3E%3Cuse href='%23d' x='72'/%3E%3Crect y='2' width='96' height='1' fill='%23e4c27c'/%3E%3Crect y='15' width='96' height='1' fill='%23e4c27c'/%3E%3C/svg%3E");
+  background-size: 96px 18px; image-rendering: pixelated;
 }
-
-#canvas {
-	display: block;
-}
-
-#canvas:focus {
-	outline: none;
-}
-
-#status, #status-splash, #status-progress {
-	position: absolute;
-	left: 0;
-	right: 0;
-}
-
-#status, #status-splash {
-	top: 0;
-	bottom: 0;
-}
-
-#status {
-	background-color: #242424;
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	visibility: hidden;
-}
-
-#status-splash {
-	max-height: 100%;
-	max-width: 100%;
-	margin: auto;
-}
-
-#status-splash.show-image--false {
-	display: none;
-}
-
-#status-splash.fullsize--true {
-	height: 100%;
-	width: 100%;
-	object-fit: contain;
-}
-
-#status-splash.use-filter--false {
-	image-rendering: pixelated;
-}
-
-#status-progress, #status-notice {
-	display: none;
-}
-
-#status-progress {
-	bottom: 10%;
-	width: 50%;
-	margin: 0 auto;
-}
-
-#status-notice {
-	background-color: #5b3943;
-	border-radius: 0.5rem;
-	border: 1px solid #9b3943;
-	color: #e0e0e0;
-	font-family: 'Noto Sans', 'Droid Sans', Arial, sans-serif;
-	line-height: 1.3;
-	margin: 0 2rem;
-	overflow: hidden;
-	padding: 1rem;
-	text-align: center;
-	z-index: 1;
-}
-		</style>
-		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
+#name { font-size: min(110px, 22vw); color: #ffe08a; line-height: 1; margin: 6vh 0 2vh; }
+#sub { font-size: min(44px, 9vw); color: #e8d5a8; margin-bottom: 6vh; }
+#prompt { margin-top: 10vh; font-size: min(30px, 6.5vw); color: #a89a78; animation: pulse 1.8s ease-in-out infinite; min-height: 1.3em; }
+@keyframes pulse { 50% { opacity: 0.25; } }
+#prompt.busy { animation: none; }
+#bar { margin-top: 2.5vh; width: min(360px, 60vw); height: 6px; background: #241a12; border: 1px solid #5c4630; border-radius: 4px; overflow: hidden; }
+#fill { height: 100%; width: 0%; background: linear-gradient(90deg, #b07a2a, #ffe08a); transition: width 0.25s linear; }
+#step { margin-top: 1.2vh; font-size: 15px; color: #8c7d60; min-height: 1.3em; }
+#fail { display: none; margin: 2vh 2rem 0; color: #ffb4a0; text-align: center; font-family: Arial, sans-serif; }
+</style>
+<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <style>body{background:#07080c}</style>
-	</head>
-	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
-
-		<noscript>
-			Your browser does not support JavaScript.
-		</noscript>
-
-		<div id="status">
-			<img id="status-splash" class="show-image--true fullsize--true use-filter--true" src="index.png" alt="">
-			<progress id="status-progress"></progress>
-			<div id="status-notice"></div>
-		</div>
-
-		<script src="index.js"></script>
-		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":20135604,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+</head>
+<body>
+<canvas id="canvas">Your browser does not support the canvas tag.</canvas>
+<noscript>This game needs JavaScript.</noscript>
+<div id="title" role="button" aria-label="Start battle">
+  <div class="band"></div>
+  <div id="name">Fabien</div>
+  <div id="sub">Of Gods &amp; Men</div>
+  <div class="band"></div>
+  <div id="prompt">Tap to begin</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="step"></div>
+  <div id="fail"></div>
+</div>
+<script>
+// when the title was first painted, for the load timer (tools/loadtime.cjs)
+requestAnimationFrame(() => requestAnimationFrame(() => { window.__titleShown = performance.now(); }));
+</script>
+<script src="index.js"></script>
+<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":304344,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
+// the battle pack's size as a file, written in by tools/export_web.sh (for the bar)
+const BATTLE_PACK_BYTES = Number('9745744') || 9e6;
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
-	const statusOverlay = document.getElementById('status');
-	const statusProgress = document.getElementById('status-progress');
-	const statusNotice = document.getElementById('status-notice');
+  const title = document.getElementById('title');
+  const prompt = document.getElementById('prompt');
+  const fill = document.getElementById('fill');
+  const step = document.getElementById('step');
+  const failBox = document.getElementById('fail');
+  // the downloads count for the first 72 percent of the bar, building the battle for the rest
+  let engineDone = 0, engineTotal = 0, packDone = 0, building = false, shown = 0;
+  function bar(frac, text) {
+    shown = Math.max(shown, Math.min(1, frac));
+    fill.style.width = (shown * 100).toFixed(1) + '%';
+    if (text !== undefined) step.textContent = text;
+  }
+  function downloads() {
+    if (building) return;
+    const eng = engineTotal > 0 ? engineDone / engineTotal : 0;
+    const pack = Math.min(1, packDone / BATTLE_PACK_BYTES);
+    // the engine is about half of what comes down
+    const k = 0.5 * eng + 0.5 * pack;
+    bar(0.72 * k, window.__startWanted ? 'Downloading the battle  ' + Math.round(100 * k) + '%' : '');
+  }
 
-	let initializing = true;
-	let statusMode = '';
+  // Godot moves the bar while it builds the battle (main.gd _report) and takes the title away
+  window.__setBar = (frac, text) => { building = true; bar(frac, window.__startWanted ? text : frac >= 1 ? 'Ready' : text); };
+  window.__coverOff = () => { window.__coverOffAt = performance.now(); title.classList.add('gone'); setTimeout(() => { title.style.display = 'none'; }, 500); document.getElementById('canvas').focus(); };
+  // Play again builds the battle anew: the title comes back over it while it does
+  window.__coverOn = () => { if (title.style.display === 'none') { shown = 0; title.style.display = ''; title.classList.remove('gone'); prompt.textContent = 'Setting the stage'; prompt.classList.add('busy'); } };
+  window.__fail = (msg) => { failBox.textContent = msg; failBox.style.display = 'block'; };
 
-	function setStatusMode(mode) {
-		if (statusMode === mode || !initializing) {
-			return;
-		}
-		if (mode === 'hidden') {
-			statusOverlay.remove();
-			initializing = false;
-			return;
-		}
-		statusOverlay.style.visibility = 'visible';
-		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
-		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
-		statusMode = mode;
-	}
+  // the player asks for the battle: a tap or click anywhere, Enter or Space
+  window.__pressStart = () => {
+    if (window.__startWanted) return;
+    window.__startWanted = true;
+    prompt.textContent = 'Setting the stage';
+    prompt.classList.add('busy');
+    downloads();
+  };
+  title.addEventListener('pointerdown', (e) => { e.preventDefault(); window.__pressStart(); });
+  window.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !window.__startWanted) { e.preventDefault(); window.__pressStart(); } });
 
-	function setStatusNotice(text) {
-		while (statusNotice.lastChild) {
-			statusNotice.removeChild(statusNotice.lastChild);
-		}
-		const lines = text.split('\n');
-		lines.forEach((line) => {
-			statusNotice.appendChild(document.createTextNode(line));
-			statusNotice.appendChild(document.createElement('br'));
-		});
-	}
+  // the battle pack, read in pieces so the bar can move; kept as bytes until Godot takes them
+  (async () => {
+    try {
+      const res = await fetch('battle.pck');
+      if (!res.ok) throw new Error('battle.pck: ' + res.status);
+      const reader = res.body.getReader();
+      const parts = [];
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); packDone += value.length; downloads();
+      }
+      const all = new Uint8Array(packDone);
+      let at = 0;
+      for (const p of parts) { all.set(p, at); at += p.length; }
+      window.__packBytes = all.buffer;
+    } catch (err) {
+      console.error(err);
+      window.__fail('The battle files could not be downloaded. Please check the connection and reload.');
+    }
+  })();
 
-	function displayFailureNotice(err) {
-		console.error(err);
-		if (err instanceof Error) {
-			setStatusNotice(err.message);
-		} else if (typeof err === 'string') {
-			setStatusNotice(err);
-		} else {
-			setStatusNotice('An unknown error occurred.');
-		}
-		setStatusMode('notice');
-		initializing = false;
-	}
-
-	const missing = Engine.getMissingFeatures({
-		threads: GODOT_THREADS_ENABLED,
-	});
-
-	if (missing.length !== 0) {
-		if (GODOT_CONFIG['serviceWorker'] && GODOT_CONFIG['ensureCrossOriginIsolationHeaders'] && 'serviceWorker' in navigator) {
-			let serviceWorkerRegistrationPromise;
-			try {
-				serviceWorkerRegistrationPromise = navigator.serviceWorker.getRegistration();
-			} catch (err) {
-				serviceWorkerRegistrationPromise = Promise.reject(new Error('Service worker registration failed.'));
-			}
-			// There's a chance that installing the service worker would fix the issue
-			Promise.race([
-				serviceWorkerRegistrationPromise.then((registration) => {
-					if (registration != null) {
-						return Promise.reject(new Error('Service worker already exists.'));
-					}
-					return registration;
-				}).then(() => engine.installServiceWorker()),
-				// For some reason, `getRegistration()` can stall
-				new Promise((resolve) => {
-					setTimeout(() => resolve(), 2000);
-				}),
-			]).then(() => {
-				// Reload if there was no error.
-				window.location.reload();
-			}).catch((err) => {
-				console.error('Error while registering service worker:', err);
-			});
-		} else {
-			// Display the message as usual
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		}
-	} else {
-		setStatusMode('progress');
-		engine.startGame({
-			'onProgress': function (current, total) {
-				if (current > 0 && total > 0) {
-					statusProgress.value = current;
-					statusProgress.max = total;
-				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
-				}
-			},
-		}).then(() => {
-			setStatusMode('hidden');
-		}, displayFailureNotice);
-	}
+  const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+  if (missing.length !== 0) {
+    window.__fail('This browser cannot run the game:\n' + missing.join('\n'));
+    return;
+  }
+  engine.startGame({
+    onProgress: (current, total) => { engineDone = current; engineTotal = total; downloads(); },
+  }).then(() => { window.__engineRunning = true; }, (err) => { console.error(err); window.__fail(String(err && err.message || err)); });
 }());
-		</script>
-	</body>
+</script>
+</body>
 </html>
 
