@@ -67,12 +67,32 @@ body { background: #0d0907; color: #e8d5a8; overflow: hidden; touch-action: none
 // when the title was first painted, for the load timer (tools/loadtime.cjs)
 requestAnimationFrame(() => requestAnimationFrame(() => { window.__titleShown = performance.now(); }));
 </script>
+<script>
+// 22.3.11b (heat): to show each picture the engine asks the browser two things about its own settings (is the scissor on, which picture is being
+// drawn into), and each question makes the page stand still until the graphics side has caught up: up to 16 ms of every frame. The page
+// sees those settings being made, so it answers both itself, with the same answers.
+(() => {
+  const P = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype;
+  if (!P) return;
+  const { enable, disable, bindFramebuffer, deleteFramebuffer, getParameter } = P;
+  const SCISSOR = 0x0C11, DRAW_TO = 0x8CA6;
+  P.enable = function (k) { if (k === SCISSOR) this.__scissor = true; enable.call(this, k); };
+  P.disable = function (k) { if (k === SCISSOR) this.__scissor = false; disable.call(this, k); };
+  P.bindFramebuffer = function (where, fb) { if (where !== 0x8CA8) this.__drawTo = fb || null; bindFramebuffer.call(this, where, fb); };  // (0x8CA8: only for reading)
+  P.deleteFramebuffer = function (fb) { if (fb && this.__drawTo === fb) this.__drawTo = null; deleteFramebuffer.call(this, fb); };
+  P.getParameter = function (k) {
+    if (k === SCISSOR && this.__scissor !== undefined) return this.__scissor;
+    if (k === DRAW_TO && this.__drawTo !== undefined) return this.__drawTo;
+    return getParameter.call(this, k);
+  };
+})();
+</script>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1945132,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1958460,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 // the battle pack's size as a file, written in by tools/export_web.sh (for the bar)
-const BATTLE_PACK_BYTES = Number('41485304') || 9e6;
+const BATTLE_PACK_BYTES = Number('41362464') || 9e6;
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
